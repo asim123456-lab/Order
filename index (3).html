@@ -1,0 +1,158 @@
+<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pranati's kitchen</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--r:#b3261e;--bg:#faf7f2;--b:#e5ded3;--m:#777}*{box-sizing:border-box}
+body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:#222}
+.w{max-width:760px;margin:auto;padding:12px}.wide{max-width:1150px}
+header{background:var(--r);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card{background:#fff;border:1px solid var(--b);border-radius:10px;padding:12px;margin:8px 0}
+.btn{background:var(--r);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;margin:2px}
+.btn.o{background:#fff;color:var(--r);border:1px solid var(--r)}.btn.g{background:#2e7d32}.btn.s{padding:4px 10px;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#eee;color:#333}
+input,select,textarea{width:100%;padding:8px;border:1px solid var(--b);border-radius:8px;margin:3px 0;font:inherit}
+input[type=checkbox]{width:auto}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
+.modal{position:fixed;inset:0;background:#0007;display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.modal>div{background:#fff;width:100%;max-width:520px;max-height:90vh;overflow:auto;border-radius:14px 14px 0 0;padding:16px}
+.kit{background:#14110f;color:#eee;min-height:100vh}.kit .card{background:#221e1b;border-color:#3a342f}.kit header{background:#14110f;border-bottom:1px solid #333}
+.old{border-color:#e53935!important;background:#3b1a18!important}
+.tl{display:flex;margin:12px 0}.tl span{flex:1;text-align:center;font-size:11px;color:var(--m)}.tl .on{color:var(--r);font-weight:700}
+.big{font-size:44px;font-weight:800;color:var(--r);text-align:center}
+.demo{background:#fff4c2;padding:8px;font-size:13px}.demo a{color:#7a4b00;margin-right:8px}
+.bar{position:sticky;bottom:0;padding:10px;background:linear-gradient(transparent,var(--bg) 30%)}
+.q{display:inline-block;text-align:center;margin:8px;padding:8px;border:1px solid #ccc;border-radius:8px}
+@media print{header,.np{display:none}}
+</style></head><body><div id="app"></div>
+<script>
+// ===== CONFIG: yahan badlo =====
+const CONFIG={name:'Pranati\'s kitchen',tagline:'Swad jo dil jeet le.',
+apiUrl:'https://script.google.com/macros/s/AKfycbwXQid6fT4hw28pbUuKtE22sAKEaJ7Edu6plb7nSXA5_n6chrwxOtI5pAkkGfM7Gb7xlg/exec', // n8n Production URL. Khaali = demo mode (sirf browser mein)
+adminPin:'1234',kitchenPin:'1111',upi:'www.asim123456-5@okaxis',
+lat:22.3072,lng:73.1812,radius:150,locationCheck:true,
+tables:{1:'q7k2m',2:'x9p4d',3:'h3n8c',4:'w5t1r',5:'b6y9z',6:'k2v7e'},
+autoAccept:{dinein:true,takeaway:true,delivery:false},deliveryFee:30,deliveryMin:200,maxActive:3,pollSec:15};
+const DEMO=[
+{id:'PB',category:'Chaat & Snacks',name:'Pav Bhaji',price:140,veg:'yes',available:'yes',description:'Butter wali bhaji, 2 pav',options:'Pyaaz kam:0|Extra butter:20|Extra pav:30|Kam teekha:0|Jain (no onion-garlic):0'},
+{id:'CB',category:'Chaat & Snacks',name:'Chole Bhature',price:120,veg:'yes',available:'yes',description:'2 bhature',options:'Extra chole:30'},
+{id:'MC',category:'Chaat & Snacks',name:'Masala Chaas',price:70,veg:'yes',available:'yes',description:'',options:''},
+{id:'PM',category:'Main Course',name:'Paneer Butter Masala',price:220,veg:'yes',available:'yes',description:'Creamy gravy',options:'Kam teekha:0|Extra gravy:20'},
+{id:'BN',category:'Main Course',name:'Butter Naan',price:45,veg:'yes',available:'yes',description:'',options:''},
+{id:'ST',category:'Main Course',name:'Sharma Special Thali',price:280,veg:'yes',available:'yes',description:'Full thali',options:''},
+{id:'ML',category:'Sweets & Drinks',name:'Meethi Lassi',price:70,veg:'yes',available:'yes',description:'',options:'Extra malai:20'},
+{id:'JL',category:'Sweets & Drinks',name:'Jalebi (250 g)',price:110,veg:'yes',available:'no',description:'Abhi khatam',options:''}];
+// ===== helpers =====
+const $=s=>document.querySelector(s),A=$('#app'),R=n=>'₹'+n;
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const LS={g:(k,d)=>{try{return JSON.parse(localStorage.getItem('rk_'+k))??d}catch(e){return d}},s:(k,v)=>localStorage.setItem('rk_'+k,JSON.stringify(v))};
+const opts=s=>(s||'').split('|').filter(Boolean).map(x=>{const i=x.lastIndexOf(':');return i<0?[x.trim(),0]:[x.slice(0,i).trim(),+x.slice(i+1)||0]});
+const today=()=>new Date().toLocaleDateString('en-CA');
+const DONE=['Completed','Cancelled'];
+// ===== backend: n8n (apiUrl) ya demo (localStorage) =====
+const local={
+menu:()=>({menu:LS.g('menu',DEMO)}),
+savemenu:d=>(LS.s('menu',d.menu),{ok:1}),
+track:d=>({order:LS.g('orders',[]).find(o=>o.id==d.id)||null}),
+list:()=>({orders:LS.g('orders',[])}),
+update(d){const os=LS.g('orders',[]),o=os.find(x=>x.id==d.id);if(o)Object.assign(o,d.patch);LS.s('orders',os);return{ok:1}},
+order(d){const menu=LS.g('menu',DEMO),os=LS.g('orders',[]);let sub=0,items=[];
+ for(const l of d.cart){const m=menu.find(x=>x.id==l.id);if(!m||m.available==='no')return{error:(m?m.name:'Item')+' abhi available nahi'};
+  let p=+m.price,ops=[];for(const o of l.opts){const f=opts(m.options).find(x=>x[0]==o);if(f){p+=f[1];ops.push(o)}}
+  sub+=p*l.q;items.push({n:m.name,ops,note:l.note,q:l.q,t:p*l.q})}
+ if(d.type=='dinein'&&CONFIG.tables[d.table]!==d.key)return{error:'Galat QR — table key match nahi hui'};
+ if(d.type=='delivery'&&sub<CONFIG.deliveryMin)return{error:'Delivery ke liye minimum order '+R(CONFIG.deliveryMin)};
+ if(os.filter(o=>o.phone==d.phone&&o.date==today()&&!DONE.includes(o.status)).length>=CONFIG.maxActive)return{error:'Ek number se max '+CONFIG.maxActive+' chalu order'};
+ let c=LS.g('ctr',{d:'',n:100});if(c.d!=today())c={d:today(),n:100};c.n++;LS.s('ctr',c);
+ const fee=d.type=='delivery'?CONFIG.deliveryFee:0;
+ const o={id:Date.now()+'',no:c.n,date:today(),time:new Date().toTimeString().slice(0,5),type:d.type,table:d.table,name:d.name,phone:d.phone,address:d.address,items,sub,fee,total:sub+fee,status:CONFIG.autoAccept[d.type]?'Accepted':'New',pay:'Unpaid',optin:d.optin?'yes':'no'};
+ os.unshift(o);LS.s('orders',os);return{order:o}}};
+async function call(a,d={}){
+ if(CONFIG.apiUrl){const r=await fetch(CONFIG.apiUrl,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:a,pin:sessionStorage.pin_admin||sessionStorage.pin_kitchen||'',...d})});return r.json()}
+ return local[a](d)}
+// ===== beep / alerts =====
+let AC;document.addEventListener('click',()=>{AC=AC||new (window.AudioContext||window.webkitAudioContext)()},{once:true});
+function beep(){try{const o=AC.createOscillator();o.connect(AC.destination);o.frequency.value=880;o.start();setTimeout(()=>o.stop(),350)}catch(e){}
+ const t=document.title;let n=0;const i=setInterval(()=>{document.title=n++%2?t:'🔔 Naya order!';if(n>8){clearInterval(i);document.title=t}},600)}
+let timer;const poll=(fn,ms)=>{clearInterval(timer);fn();timer=setInterval(fn,ms)};
+const every=()=>CONFIG.apiUrl?CONFIG.pollSec*1000:3000;
+const hdr=(r='')=>`<header><div><b>${h(CONFIG.name)}</b><div style="font-size:12px;opacity:.85">${h(CONFIG.tagline)}</div></div><div>${r}</div></header>`;
+const demoBar=()=>CONFIG.apiUrl?'':`<div class="demo np"><b>Demo mode</b> — data sirf is browser mein. <a href="?t=5&k=${CONFIG.tables[5]}">🍽 Table 5 QR</a><a href="?t=5&k=fake">🚫 Fake QR</a><a href="./">🛍 Takeaway/Delivery</a><a href="#admin">Owner (PIN ${CONFIG.adminPin})</a><a href="#kitchen">Kitchen (PIN ${CONFIG.kitchenPin})</a><a href="#" onclick="if(confirm('Demo data reset?')){Object.keys(localStorage).filter(k=>k.startsWith('rk_')).forEach(k=>localStorage.removeItem(k));location.href='./'}">Reset</a></div>`;
+function pin(role,ok){const need=role=='kitchen'?CONFIG.kitchenPin:CONFIG.adminPin;
+ if(sessionStorage['pin_'+role]&&(CONFIG.apiUrl||sessionStorage['pin_'+role]==need))return ok();
+ A.innerHTML=hdr()+demoBar()+`<div class="w"><div class="card"><b>${role=='kitchen'?'Kitchen':'Owner'} PIN</b><input id="p" type="password" autofocus><button class="btn" id="go">Login</button></div></div>`;
+ $('#go').onclick=async()=>{const v=$('#p').value;sessionStorage['pin_'+role]=v;const rr=CONFIG.apiUrl?await call(role=='kitchen'?'list':'tables'):{},bad=CONFIG.apiUrl?!!rr.error:v!=need;if(bad){delete sessionStorage['pin_'+role];return alert(rr.error||'Galat PIN')}ok()}}
+// ===== customer =====
+const P=new URLSearchParams(location.search);let MENU=[],CART=[],TYPE=P.get('t')?'dinein':'',TIMER;
+async function route(){clearInterval(timer);const hs=location.hash.slice(1);
+ if(hs=='admin')return pin('admin',admin);if(hs=='kitchen')return pin('kitchen',kitchen);if(hs=='qr')return pin('admin',qr);
+ MENU=(await call('menu')).menu||[];const my=LS.g('my',null);
+ if(my&&!P.get('new')&&!sessionStorage.skip)return track(my);cust()}
+function cust(){const cats=[...new Set(MENU.map(m=>m.category))],tb=P.get('t');
+ A.innerHTML=hdr(tb?`<span class="tag">Table ${h(tb)}</span>`:'')+demoBar()+`<div class="w">`+
+ (tb?'':`<div class="card row"><b>Order type</b><div>${['takeaway','delivery'].map(t=>`<button class="btn ${TYPE==t?'':'o'}" onclick="TYPE='${t}';cust()">${t=='takeaway'?'Takeaway':'Home delivery'}</button>`).join('')}</div></div>`)+
+ cats.map(c=>`<h3>${h(c)}</h3>`+MENU.filter(m=>m.category==c).map(m=>`<div class="card row" ${m.available=='no'?'style="opacity:.5"':''}><div><span style="color:${m.veg=='no'?'#c00':'#2a8a2a'}">●</span> <b>${h(m.name)}</b><div style="color:var(--m);font-size:13px">${h(m.description)}</div><b>${R(m.price)}</b></div>${m.available=='no'?'<span class="tag">Abhi khatam</span>':`<button class="btn" onclick="item('${h(m.id)}')">ADD</button>`}</div>`).join('')).join('')+
+ `</div><div class="bar np w"><button class="btn" style="width:100%;padding:12px" onclick="cart()">🛒 Cart (${CART.reduce((a,l)=>a+l.q,0)}) • ${R(CART.reduce((a,l)=>a+l.p*l.q,0))}</button></div>`}
+const modal=html=>{const d=document.createElement('div');d.className='modal';d.innerHTML='<div>'+html+'</div>';d.onclick=e=>{if(e.target==d)d.remove()};document.body.appendChild(d);return d};
+function item(id){const m=MENU.find(x=>x.id==id),os=opts(m.options);let q=1;
+ const d=modal(`<b style="font-size:18px">${h(m.name)}</b><div style="color:var(--m)">${R(m.price)} • apne hisaab se customise karein</div>`+os.map((o,i)=>`<label class="row"><span><input type="checkbox" data-i="${i}"> ${h(o[0])}</span><span>${o[1]?'+'+R(o[1]):'Free'}</span></label>`).join('')+`<b>Kitchen ke liye note (optional)</b><input id="nt"><div class="row"><div><button class="btn o s" id="mi">−</button> <b id="q">1</b> <button class="btn o s" id="pl">+</button></div><button class="btn" id="ad"></button></div>`);
+ const calc=()=>{const sel=[...d.querySelectorAll('input[data-i]:checked')].map(x=>os[x.dataset.i]);return{sel,p:+m.price+sel.reduce((a,o)=>a+o[1],0)}};
+ const up=()=>{$('#q').textContent=q;$('#ad').textContent='Add • '+R(calc().p*q)};up();
+ d.addEventListener('change',up);$('#mi').onclick=()=>{q=Math.max(1,q-1);up()};$('#pl').onclick=()=>{q++;up()};
+ $('#ad').onclick=()=>{const c=calc();CART.push({id:m.id,n:m.name,opts:c.sel.map(o=>o[0]),note:$('#nt').value,q,p:c.p});d.remove();cust()}}
+function cart(){const sub=CART.reduce((a,l)=>a+l.p*l.q,0),dl=TYPE=='delivery';
+ if(!CART.length)return modal('<b>Cart khaali hai</b>');if(!TYPE)return alert('Pehle Takeaway ya Delivery chuno');
+ const fee=dl?CONFIG.deliveryFee:0,d=modal(CART.map((l,i)=>`<div class="row"><span>${l.q}× ${h(l.n)} <small style="color:var(--m)">${h(l.opts.join(', '))} ${h(l.note)}</small></span><span>${R(l.p*l.q)} <button class="btn o s" onclick="CART.splice(${i},1);this.closest('.modal').remove();cust();cart()">✕</button></span></div>`).join('')+
+ (dl?`<div class="row"><span>Delivery charge (min ${R(CONFIG.deliveryMin)})</span><span>${R(fee)}</span></div>`:'')+`<h3 class="row"><span>Total</span><span>${R(sub+fee)}</span></h3><input id="nm" placeholder="Aapka naam"><input id="ph" type="tel" placeholder="WhatsApp number (10 digit)">`+(dl?'<textarea id="ad" placeholder="Delivery address"></textarea>':'')+`<label><input type="checkbox" id="oi" checked> Offers chahiye (WhatsApp, STOP se band)</label><button class="btn" id="go" style="width:100%;padding:12px">Order karein</button>`);
+ $('#go').onclick=async()=>{const nm=$('#nm').value.trim(),ph=$('#ph').value.replace(/\D/g,'').slice(-10),ad=dl?$('#ad').value.trim():'';
+  if(!nm||ph.length<10||(dl&&!ad))return alert('Naam, sahi number'+(dl?' aur address':'')+' bharein');
+  $('#go').disabled=true;let loc={};
+  if(TYPE=='dinein'&&CONFIG.apiUrl&&CONFIG.locationCheck){try{const g=await new Promise((s,j)=>navigator.geolocation.getCurrentPosition(s,j,{timeout:10000}));loc={lat:g.coords.latitude,lng:g.coords.longitude}}catch(e){$('#go').disabled=false;return alert('Location allow karein (table order ke liye zaroori)')}}
+  const r=await call('order',{type:TYPE,table:P.get('t'),key:P.get('k'),name:nm,phone:ph,address:ad,optin:$('#oi').checked,...loc,cart:CART.map(l=>({id:l.id,opts:l.opts,note:l.note,q:l.q}))});
+  if(r.error){$('#go').disabled=false;return alert(r.error)}
+  LS.s('my',r.order.id);CART=[];d.remove();sessionStorage.removeItem('skip');track(r.order.id)}}
+async function track(id){const draw=async()=>{const o=(await call('track',{id})).order;if(!o){LS.s('my',null);return cust()}
+ const st=o.status,ix={New:0,Accepted:0,Preparing:1,Ready:2,Out:2,Completed:3}[st]??0,fin=o.type=='delivery'?'Delivered':'Serve ho gaya';
+ A.innerHTML=hdr()+demoBar()+`<div class="w"><div class="card"><div style="text-align:center;color:var(--m);font-size:12px">ORDER NUMBER</div><div class="big">#${o.no}</div><div style="text-align:center"><span class="tag">${o.type=='dinein'?'Table '+h(o.table):h(o.type)}</span> ${h(o.name)} • ${h(o.time)}</div>
+ ${st=='Cancelled'?'<p style="color:#c00;text-align:center"><b>Order cancel ho gaya</b></p>':`<div class="tl">${['Order mila','Ban raha hai',o.status=='Out'?'Delivery pe nikla':'Ready',fin].map((t,i)=>`<span class="${i<=ix?'on':''}">${i<=ix?'●':'○'}<br>${t}</span>`).join('')}</div>`}
+ ${st=='New'?'<p style="text-align:center">Owner ke Accept ka wait hai…</p>':''}
+ ${o.items.map(i=>`<div class="row"><span>${i.q}× ${h(i.n)} <small style="color:#c33">${h(i.ops.join(', '))}</small><br><small style="color:var(--m)">${h(i.note)}</small></span><span>${R(i.t)}</span></div>`).join('')}
+ ${o.fee?`<div class="row"><span>Delivery</span><span>${R(o.fee)}</span></div>`:''}<h3 class="row"><span>Total</span><span>${R(o.total)}</span></h3>
+ ${o.pay=='Unpaid'&&st!='Cancelled'?`<a class="btn" style="display:block;text-align:center;text-decoration:none;padding:12px" href="upi://pay?pa=${encodeURIComponent(CONFIG.upi)}&pn=${encodeURIComponent(CONFIG.name)}&am=${o.total}&cu=INR&tn=Order%20${o.no}">UPI se ${R(o.total)} pay karein</a><div style="text-align:center;font-size:12px;color:var(--m)">Ya counter pe cash. UPI ID: ${h(CONFIG.upi)}</div>`:`<p style="text-align:center;color:#2e7d32"><b>✓ Paid - ${h(o.pay)}</b></p>`}
+ ${DONE.includes(st)?'<button class="btn o" style="width:100%" onclick="LS.s(\'my\',null);location.search=\''+(P.get('t')?'?t='+P.get('t')+'&k='+P.get('k'):'?new=1')+'\'">Naya order</button>':'<div style="text-align:center;font-size:12px;color:var(--m)">Live tracking • har '+(every()/1000)+' sec mein update</div>'}</div></div>`};
+ poll(draw,every())}
+// ===== owner dashboard =====
+let FIL='Sab',TAB='orders',SEEN=null,ORD=[],MED=[];
+const NEXT=o=>({New:[['✓ Accept','Accepted']],Accepted:[['Banana shuru','Preparing']],Preparing:[['Ready ✓','Ready']],Ready:o.type=='delivery'?[['Delivery pe nikla','Out']]:[[o.type=='dinein'?'Serve ho gaya ✓':'Customer le gaya ✓','Completed']],Out:[['Delivered ✓','Completed']]}[o.status]||[]);
+const upd=async(id,patch)=>{await call('update',{id,patch});await loadOrders()};
+async function loadOrders(){ORD=((await call('list')).orders||[]).filter(o=>o.date==today());
+ const ids=new Set(ORD.map(o=>o.id));if(SEEN&&[...ids].some(i=>!SEEN.has(i))){beep();if(!$('.modal'))modal('<b style="font-size:18px">🔔 Naya order aaya!</b>').onclick=function(){this.remove()}}SEEN=ids;
+ if(TAB=='orders'&&$('#ol'))ordersView();else if(TAB=='kitchen')kview()}
+function admin(){MED=null;A.innerHTML=hdr(`<a class="btn o s" href="#kitchen">Kitchen</a><a class="btn o s" href="#qr">QR posters</a><button class="btn o s" onclick="sessionStorage.clear();location.hash='';location.reload()">Logout</button>`)+demoBar()+
+ `<div class="w wide"><div class="row np"><div>${['orders','menu'].map(t=>`<button class="btn ${TAB==t?'':'o'}" onclick="TAB='${t}';admin()">${t=='orders'?'Orders':'🍽 Menu & Prices'}</button>`).join('')}</div></div><div id="ol"></div></div>`;
+ if(TAB=='menu')return menuEd();ordersView();poll(loadOrders,every())}
+function ordersView(){const f=FIL,L=ORD.filter(o=>f=='Sab'||(f=='Naye'&&o.status=='New')||(f=='Kitchen'&&['Accepted','Preparing'].includes(o.status))||(f=='Ready'&&['Ready','Out'].includes(o.status))||(f=='Done'&&o.status=='Completed')||(f=='Cancel'&&o.status=='Cancelled')),act=ORD.filter(o=>o.status!='Cancelled'),paid=act.filter(o=>o.pay!='Unpaid').reduce((a,o)=>a+o.total,0),tot=act.reduce((a,o)=>a+o.total,0);
+ $('#ol').innerHTML=`<div class="np">${['Sab','Naye','Kitchen','Ready','Done','Cancel'].map(x=>`<button class="btn s ${f==x?'':'o'}" onclick="FIL='${x}';ordersView()">${x}</button>`).join('')}</div>
+ <div class="grid"><div class="card">Aaj ke orders<h2>${act.length}</h2></div><div class="card">Total sale<h2>${R(tot)}</h2></div><div class="card">Payment mila<h2>${R(paid)}</h2></div><div class="card">Payment baaki<h2>${R(tot-paid)}</h2></div></div>
+ <div class="grid">${L.map(o=>`<div class="card"><div class="row"><b>#${o.no} <span class="tag">${o.type=='dinein'?'Table '+h(o.table):h(o.type)}</span> <span class="tag">${o.status}</span></b><small>${h(o.time)}</small></div><b>${h(o.name)}</b> • <a href="tel:${h(o.phone)}">${h(o.phone)}</a>${o.address?'<br>📍 '+h(o.address):''}${o.optin=='yes'?' <small>(offers ✓)</small>':''}
+ ${o.items.map(i=>`<div>• <b>${i.q}× ${h(i.n)}</b> <small style="color:#c33">${h(i.ops.join(', '))}</small> <small>${h(i.note)}</small></div>`).join('')}
+ <div class="row"><b>${R(o.total)} ${o.pay=='Unpaid'?'Unpaid':'✓ Paid - '+h(o.pay)}</b><span>${o.pay=='Unpaid'&&o.status!='Cancelled'?`<button class="btn o s" onclick="upd('${o.id}',{pay:'Cash'})">Cash mila</button><button class="btn o s" onclick="upd('${o.id}',{pay:'UPI'})">UPI mila</button>`:''}</span></div>
+ <div>${NEXT(o).map(n=>`<button class="btn g s" onclick="upd('${o.id}',{status:'${n[1]}'})">${n[0]}</button>`).join('')}${DONE.includes(o.status)?'':`<button class="btn s" onclick="confirm('Cancel?')&&upd('${o.id}',{status:'Cancelled'})">Cancel</button>`}</div></div>`).join('')||'<p>Koi order nahi</p>'}</div>`}
+// ===== menu editor =====
+async function menuEd(){clearInterval(timer);MED=MED||JSON.parse(JSON.stringify((await call('menu')).menu||[]));
+ const F=[['name','Naam'],['price','Price ₹'],['category','Category'],['description','Description']];
+ $('#ol').innerHTML=`<div class="card np"><b>Menu & Prices</b> — badlo, phir <b>Save</b> dabao. Options: <code>Naam:extra price</code>, beech mein <code>|</code> (jaise <code>Pyaaz kam:0|Extra butter:20</code>). Available=no karte hi "Abhi khatam".<div><button class="btn g" onclick="saveMenu()">💾 Save menu</button><button class="btn o" onclick="MED.push({id:'I'+Date.now().toString(36),category:'${'Naya'}',name:'Naya item',price:100,veg:'yes',available:'yes',description:'',options:''});menuEd()">+ Item add</button><button class="btn o" onclick="csv()">⬇ CSV (Google Sheet ke liye)</button></div></div>
+ <div class="grid">${MED.map((m,i)=>`<div class="card" data-i="${i}"><div class="row"><small>ID: ${h(m.id)}</small><button class="btn s" onclick="confirm('Delete ${h(m.name)}?')&&(MED.splice(${i},1),menuEd())">Delete</button></div>${F.map(f=>`<label><small>${f[1]}</small><input data-f="${f[0]}" value="${h(m[f[0]])}" ${f[0]=='price'?'type="number" min="0"':''}></label>`).join('')}<label><small>Options (Naam:price|Naam:price)</small><input data-f="options" value="${h(m.options)}"></label><div class="row"><select data-f="veg"><option ${m.veg=='yes'?'selected':''}>yes</option><option ${m.veg=='no'?'selected':''}>no</option></select><select data-f="available"><option ${m.available!='no'?'selected':''}>yes</option><option ${m.available=='no'?'selected':''}>no</option></select></div><small>Veg | Available</small></div>`).join('')}</div>`;
+ $('#ol').oninput=$('#ol').onchange=e=>{const c=e.target.closest('[data-i]');if(c&&e.target.dataset.f)MED[c.dataset.i][e.target.dataset.f]=e.target.dataset.f=='price'?+e.target.value||0:e.target.value}}
+async function saveMenu(){if(MED.some(m=>!m.name.trim()))return alert('Naam khaali nahi ho sakta');await call('savemenu',{menu:MED});alert('Menu save ho gaya ✓ Customer ke page pe agli baar load hote hi dikhega.')}
+function csv(){const c=['ItemId,Category,Name,Price,Veg,Available,Description,Options',...MED.map(m=>[m.id,m.category,m.name,m.price,m.veg,m.available,m.description,m.options].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))].join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:'text/csv'}));a.download='menu.csv';a.click()}
+// ===== kitchen =====
+function kitchen(){document.body.className='kit';A.innerHTML=hdr('<a class="btn o s" href="#admin">Owner</a>')+demoBar()+'<div class="w wide" id="kv"></div>';TAB='kitchen';poll(loadOrders,every())}
+function kview(){const min=o=>Math.floor((Date.now()-new Date(o.date+'T'+o.time))/6e4),col=(t,st,btn)=>{const L=ORD.filter(o=>st.includes(o.status)&&o.status!='New');return`<div><h3>${t} (${L.length})</h3>${L.map(o=>`<div class="card ${min(o)>=15&&o.status!='Ready'?'old':''}"><div class="row"><b style="font-size:22px">#${o.no} <span class="tag">${o.type=='dinein'?'TABLE '+h(o.table):h(o.type).toUpperCase()}</span></b><span>${min(o)} min</span></div>${o.items.map(i=>`<div style="font-size:18px"><b>${i.q}× ${h(i.n)}</b><div style="color:#fb0;font-size:14px">${h(i.ops.join(', '))} ${i.note?'📝 '+h(i.note):''}</div></div>`).join('')}${btn?`<button class="btn" style="width:100%;padding:12px" onclick="upd('${o.id}',{status:'${btn[1]}'})">${btn[0]}</button>`:''}</div>`).join('')}</div>`};
+ $('#kv').innerHTML=`<div class="grid">${col('🆕 NAYE ORDER',['Accepted'],['Banana shuru ▶','Preparing'])}${col('🍳 BAN RAHA HAI',['Preparing'],['Ready ✓','Ready'])}${col('✅ READY (SERVE/PACK)',['Ready'],null)}</div>`}
+// ===== QR posters =====
+function qr(){const base=location.origin+location.pathname;A.innerHTML=hdr('<a class="btn o s" href="#admin">Back</a><button class="btn o s" onclick="print()">Print</button>')+'<div class="w wide" id="qs"></div>';
+ const mk=(label,url)=>{const d=document.createElement('div');d.className='q';d.innerHTML=`<b style="font-size:20px">${h(label)}</b><br><small>Scan karke order karein</small><br>`;const b=document.createElement('div');d.appendChild(b);new QRCode(b,{text:url,width:150,height:150});$('#qs').appendChild(d)};
+ (async()=>{const T=CONFIG.apiUrl?(await call('tables')).tables:CONFIG.tables;Object.entries(T||{}).forEach(([t,k])=>mk('Table '+t,`${base}?t=${t}&k=${k}`));mk('Takeaway / Delivery',base)})()}
+addEventListener('hashchange',()=>{document.body.className='';location.reload()});route();
+</script></body></html>
